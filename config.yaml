@@ -1,0 +1,109 @@
+project:
+  name: "hermina_cam_1"
+  task: "detection"
+  class_names: {}
+
+source:
+  root_path: "/mnt/dataset/hermina/person/person_hermina/2026-05-17"
+  child_paths:
+    - "192.168.2.2"
+    - "192.168.2.4"
+    - "192.168.2.6"
+  exclude_paths: []
+  recursive: true
+  extensions:
+    - ".jpg"
+    - ".jpeg"
+    - ".png"
+  follow_symlinks: false
+
+model:
+  backend: "ultralytics"
+  weights_path: "/opt/research/my-jangum-cctv-python/models/detection/person_hermina_mix_final.pt"
+  device: "cuda:0"
+  image_size: 640
+  batch_size: 8
+  half_precision: true
+  cpu_fallback: false
+
+prediction:
+  confidence: 0.40
+  nms_iou: 0.60
+  class_agnostic_nms: false
+  maximum_detections: 300
+
+auto_label:
+  enabled: true
+  auto_accept: 0.90
+  review_minimum: 0.40
+  reject_below: 0.40
+  preserve_predictions: true
+  prediction_field: "predictions"
+  suggestion_field: "suggested_labels"
+  ground_truth_field: "ground_truth"
+  class_thresholds: {}
+
+routing:
+  pre_approved:
+    destination_path: "var/routes/pre_approved"
+  needs_review:
+    destination_path: "var/routes/needs_review"
+  no_detection:
+    destination_path: "var/routes/no_detection"
+    review_required: true
+  confirmed_negative:
+    destination_path: "var/routes/confirmed_negative"
+  rejected:
+    destination_path: "var/routes/rejected"
+  failed:
+    destination_path: "var/routes/failed"
+  approved:
+    destination_path: "var/routes/approved"
+
+operation:
+  mode: "copy"
+  dry_run: false
+  overwrite: false
+  preserve_structure: true
+
+annotation:
+  backend: "cvat"
+  url: "http://127.0.0.1:8080"
+  username_env: "CVAT_USERNAME"
+  password_env: "CVAT_PASSWORD"
+
+split:
+  strategy: "grouped"
+  group_field: "collection_session"
+  train: 0.80
+  val: 0.10
+  test: 0.10
+  seed: 42
+  preserve_existing: true
+
+export:
+  root_path: "exports"
+  name_prefix: "hermina_cam_1"
+  format: "yolo"
+  approved_only: true
+  copy_media: true
+  versioned: true
+
+storage:
+  database_path: "var/pipeline.db"
+  cache_path: "var/cache"
+  thumbnail_path: "var/cache/thumbnails"
+
+runtime:
+  worker_count: 1
+  queue_size: 32
+  resume: true
+  log_level: "INFO"
+  fail_fast: false
+
+ui:
+  host: "127.0.0.1"
+  port: 5151
+  page_size: 40
+  preload_pages: 1
+  thumbnail_size: 512

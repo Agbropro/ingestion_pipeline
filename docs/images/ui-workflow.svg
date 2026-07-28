@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="430" viewBox="0 0 1280 430" role="img" aria-labelledby="title desc">
+  <title id="title">CV Data Pipeline UI workflow</title>
+  <desc id="desc">Images are discovered, processed by YOLO, reviewed by a human, and exported after approval.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#96a2bb"/>
+    </marker>
+    <style>
+      .title { font: 700 25px system-ui, sans-serif; fill: #e8edf7; }
+      .heading { font: 700 18px system-ui, sans-serif; fill: #e8edf7; }
+      .body { font: 14px system-ui, sans-serif; fill: #b8c3d9; }
+      .small { font: 13px system-ui, sans-serif; fill: #96a2bb; }
+      .step { fill: #151c30; stroke: #3a496d; stroke-width: 2; rx: 14; }
+      .action { fill: #12382f; stroke: #1adea3; stroke-width: 2; rx: 14; }
+      .decision { fill: #332c18; stroke: #ffd166; stroke-width: 2; rx: 14; }
+      .arrow { fill: none; stroke: #96a2bb; stroke-width: 3; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1280" height="430" fill="#0b1020" rx="18"/>
+  <text x="42" y="48" class="title">What happens during one UI session</text>
+
+  <rect x="42" y="92" width="185" height="104" class="action"/>
+  <text x="62" y="124" class="heading">1. Discover</text>
+  <text x="62" y="150" class="body">Register new files</text>
+  <text x="62" y="172" class="small">pending · new</text>
+
+  <path d="M227 144 H278" class="arrow"/>
+
+  <rect x="280" y="92" width="205" height="104" class="action"/>
+  <text x="300" y="124" class="heading">2. Start processing</text>
+  <text x="300" y="150" class="body">Run YOLO on GPU</text>
+  <text x="300" y="172" class="small">Refresh the page afterward</text>
+
+  <path d="M485 144 H536" class="arrow"/>
+
+  <rect x="538" y="92" width="220" height="104" class="step"/>
+  <text x="558" y="124" class="heading">3. Inspect the card</text>
+  <text x="558" y="150" class="body">Boxes, confidence, badges</text>
+  <text x="558" y="172" class="small">completed · review route</text>
+
+  <path d="M758 144 H809" class="arrow"/>
+
+  <rect x="811" y="92" width="190" height="104" class="decision"/>
+  <text x="831" y="124" class="heading">4. Decide</text>
+  <text x="831" y="150" class="body">Approve, Correct,</text>
+  <text x="831" y="172" class="body">or Reject</text>
+
+  <path d="M1001 144 H1052" class="arrow"/>
+
+  <rect x="1054" y="92" width="184" height="104" class="action"/>
+  <text x="1074" y="124" class="heading">5. Export</text>
+  <text x="1074" y="150" class="body">Approved items only</text>
+  <text x="1074" y="172" class="small">dataset_v001, v002…</text>
+
+  <path d="M905 196 V256 H742" class="arrow"/>
+  <path d="M905 196 V318 H1000" class="arrow"/>
+
+  <rect x="538" y="258" width="205" height="104" class="step"/>
+  <text x="558" y="290" class="heading">Correct</text>
+  <text x="558" y="316" class="body">Edit boxes in browser</text>
+  <text x="558" y="338" class="small">in_annotation → reviewed</text>
+
+  <rect x="1002" y="258" width="205" height="104" class="step"/>
+  <text x="1022" y="290" class="heading">Reject</text>
+  <text x="1022" y="316" class="body">Exclude from training</text>
+  <text x="1022" y="338" class="small">rejected</text>
+
+  <text x="42" y="402" class="small">Approve is valid only after processing creates a reviewable suggestion; do not approve an item while it is still new.</text>
+</svg>
