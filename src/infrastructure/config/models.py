@@ -189,6 +189,8 @@ class RuntimeConfig(ConfigModel):
 
     worker_count: int = Field(gt=0, le=1)
     queue_size: int = Field(gt=0)
+    discovery_workers: int = Field(default=4, gt=0, le=16)
+    discovery_log_interval: int = Field(default=500, gt=0)
     resume: bool
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     fail_fast: bool = False

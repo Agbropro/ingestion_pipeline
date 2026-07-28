@@ -32,6 +32,9 @@ class ItemRepo(Protocol):
     def get_item(self, item_id: int) -> DataItem | None:
         """Return one item by identifier."""
 
+    def source_paths(self) -> set[Path]:
+        """Return registered source paths for discovery deduplication."""
+
     def get_reviewable(self, after_id: int, limit: int) -> list[DataItem]:
         """Return a bounded keyset page of reviewable items."""
 

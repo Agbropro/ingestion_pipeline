@@ -97,6 +97,8 @@ storage:
 runtime:
   worker_count: 1
   queue_size: 32
+  discovery_workers: 4
+  discovery_log_interval: 500
   resume: true
   log_level: "INFO"
   fail_fast: false

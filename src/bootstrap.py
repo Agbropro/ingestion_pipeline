@@ -18,7 +18,13 @@ def build_app(config: AppConfig, config_path: Path) -> UiServer:
 
     repo = SqliteRepo(config.storage.database_path)
     repo.initialize()
-    discovery = ImageDiscovery(config.source, config.project.task)
+    discovery = ImageDiscovery(
+        config.source,
+        config.project.task,
+        config.runtime.discovery_workers,
+        config.runtime.discovery_log_interval,
+        repo.source_paths,
+    )
     model = YoloAdapter(config.model, config.prediction, config.project.task)
     router = FileRouter(config.source.root_path, config.routing, config.operation)
     exporter = YoloExporter(config.export, config.split)

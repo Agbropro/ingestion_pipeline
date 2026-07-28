@@ -169,6 +169,13 @@ class SqliteRepo:
             ).fetchone()
         return self._to_item(row) if row else None
 
+    def source_paths(self) -> set[Path]:
+        """Return registered source paths for discovery deduplication."""
+
+        with self._connect() as connection:
+            rows = connection.execute("SELECT source_path FROM items").fetchall()
+        return {Path(str(row["source_path"])).resolve() for row in rows}
+
     def get_reviewable(self, after_id: int, limit: int) -> list[DataItem]:
         """Return a bounded keyset page of reviewable items."""
 

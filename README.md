@@ -225,7 +225,8 @@ The numbered controls are:
 1. Start the server and open `http://127.0.0.1:5151`.
 2. Click **Discover** once. A message such as `Registered 120 new images` means those
    files were added to the database. Clicking it again is safe: unchanged files are
-   not duplicated.
+   not duplicated. While scanning, the button reads **Discovering…** and the terminal
+   reports progress, rate, invalid files, and duplicates.
 3. Newly discovered cards begin as `pending`, `new`, and `unrouted`. Do not click
    **Approve** yet because no suggested labels exist.
 4. Click **Start processing**. The request starts background work and returns
@@ -247,6 +248,34 @@ The numbered controls are:
    instead.
 9. Click **Export approved**. The result message reports the new version directory,
    such as `exports/my_dataset_v001`.
+
+### Discovery performance
+
+Discovery walks the source tree as a stream and validates/hashes new images using a
+bounded worker pool. Paths already registered in the active SQLite database are
+skipped before hashing, so repeated discovery is much faster. Configure the worker
+count and log frequency under `runtime`:
+
+```yaml
+runtime:
+  discovery_workers: 4
+  discovery_log_interval: 500
+```
+
+`discovery_workers` may be set from 1 through 16. Four is a reasonable starting point
+for local SSD storage. A network mount or busy spinning disk may perform better with
+one or two workers; fast NVMe storage may benefit from eight. Measure the reported
+images-per-second rate rather than assuming more workers is always faster.
+
+`discovery_log_interval` controls how many newly examined image candidates pass
+between progress lines. Previously registered paths do not need to be read again.
+Example output:
+
+```text
+[INFO] [DISCOVERY] Scanning ... with 4 workers and 24000 registered paths
+[INFO] [DISCOVERY] Discovery progress: examined=500 valid=498 invalid=2 duplicates=0 rate=...
+[INFO] [DISCOVERY] Discovery finished: examined=1000 valid=997 invalid=3 duplicates=0 rate=...
+```
 
 ### Bulk approval
 

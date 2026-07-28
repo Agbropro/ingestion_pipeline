@@ -718,6 +718,7 @@ button,.button,select {{ border:1px solid var(--line); border-radius:8px; paddin
 background:#1c2640; color:var(--text); cursor:pointer; text-decoration:none; }}
 button.primary {{ background:var(--accent); color:#05251c; border-color:var(--accent); font-weight:700; }}
 button.danger {{ color:var(--danger); }}
+button:disabled {{ opacity:.55; cursor:not-allowed; }}
 .filters {{ padding:14px; margin-bottom:18px; background:var(--panel); border-radius:12px; }}
 .message {{ padding:12px; margin-bottom:14px; border:1px solid #187c64; border-radius:8px; }}
 .grid {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:16px; }}
@@ -743,7 +744,9 @@ label {{ color:var(--muted); }}
   <h1>CV Data Pipeline</h1>
   <div class="sub">Active configuration: {config}</div>
   <div class="toolbar">
-    <form method="post" action="/actions/discover"><button class="primary">Discover</button></form>
+    <form id="discover-form" method="post" action="/actions/discover">
+      <button id="discover-button" class="primary">Discover</button>
+    </form>
     <form method="post" action="/actions/start">
       <button id="start-processing" data-run-state="{run_state}"{run_disabled}>{run_label}</button>
     </form>
@@ -772,6 +775,11 @@ document.querySelectorAll(".actions form").forEach(form => {{
     const field = form.querySelector('input[name="scroll_y"]');
     if (field) field.value = String(window.scrollY);
   }});
+}});
+document.getElementById("discover-form").addEventListener("submit", () => {{
+  const button = document.getElementById("discover-button");
+  button.textContent = "Discovering…";
+  button.disabled = true;
 }});
 const savedScroll = new URLSearchParams(window.location.search).get("scroll");
 if (savedScroll !== null) {{
