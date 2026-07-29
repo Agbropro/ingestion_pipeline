@@ -1,10 +1,10 @@
 project:
-  name: "hermina_nvr_2"
+  name: "hermina_nvr_4"
   task: "detection"
   class_names: {}
 
 source:
-  root_path: "/mnt/secondary/remote_downloader/data/192.168.2.8"
+  root_path: "/mnt/secondary/remote_downloader/data/192.168.2.10"
   child_paths:
     - "."
   exclude_paths: []
@@ -81,16 +81,16 @@ split:
 
 export:
   root_path: "exports"
-  name_prefix: "nvr2"
+  name_prefix: "nvr4"
   format: "yolo"
   approved_only: true
   copy_media: true
   versioned: true
 
 storage:
-  database_path: "var/nvr2/pipeline.db"
-  cache_path: "var/nvr2/cache"
-  thumbnail_path: "var/nvr2/thumbnails"
+  database_path: "var/nvr4/pipeline.db"
+  cache_path: "var/nvr4/cache"
+  thumbnail_path: "var/nvr4/thumbnails"
 
 runtime:
   worker_count: 1

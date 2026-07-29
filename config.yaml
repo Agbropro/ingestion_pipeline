@@ -1,14 +1,12 @@
 project:
-  name: "hermina_cam_1"
+  name: "hermina_nvr_4"
   task: "detection"
   class_names: {}
 
 source:
-  root_path: "/mnt/dataset/hermina/person/person_hermina/2026-05-17"
+  root_path: "/mnt/secondary/remote_downloader/data/192.168.2.10"
   child_paths:
-    - "192.168.2.2"
-    - "192.168.2.4"
-    - "192.168.2.6"
+    - "."
   exclude_paths: []
   recursive: true
   extensions:
@@ -19,7 +17,7 @@ source:
 
 model:
   backend: "ultralytics"
-  weights_path: "/opt/research/my-jangum-cctv-python/models/detection/person_hermina_mix_final.pt"
+  weights_path: "models/person_hermina_mix_final.pt"
   device: "cuda:0"
   image_size: 640
   batch_size: 8
@@ -83,18 +81,18 @@ split:
 
 export:
   root_path: "exports"
-  name_prefix: "hermina_cam_1"
+  name_prefix: "nvr4"
   format: "yolo"
   approved_only: true
   copy_media: true
   versioned: true
-  copy_workers: 1
+  copy_workers: 4
   progress_interval: 250
 
 storage:
-  database_path: "var/pipeline.db"
-  cache_path: "var/cache"
-  thumbnail_path: "var/cache/thumbnails"
+  database_path: "/mnt/secondary/ingestion_db/var/nvr4/pipeline.db"
+  cache_path: "/mnt/secondary/ingestion_db/var/nvr4/cache"
+  thumbnail_path: "/mnt/secondary/ingestion_db/var/nvr4/thumbnails"
 
 runtime:
   worker_count: 1
@@ -107,7 +105,7 @@ runtime:
   fail_fast: false
 
 ui:
-  host: "127.0.0.1"
+  host: "0.0.0.0"
   port: 5151
   page_size: 40
   preload_pages: 1
