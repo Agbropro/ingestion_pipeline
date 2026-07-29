@@ -246,7 +246,7 @@ def test_bulk_approval(tmp_path: Path) -> None:
 
 
 def test_bulk_removal(tmp_path: Path) -> None:
-    """Remove active approvals while preserving exports and suggestions."""
+    """Clear approved and exported selections while preserving suggestions."""
 
     repo = SqliteRepo(tmp_path / "state.db")
     repo.initialize()
@@ -264,12 +264,8 @@ def test_bulk_removal(tmp_path: Path) -> None:
     assert review.approve_all() == (3, 0)
     repo.finalize_export({first.id or 0: "train"})
 
-    assert review.remove_approved() == 2
-    exported = repo.get_item(first.id or 0)
-    assert exported is not None
-    assert exported.review_status is ReviewStatus.EXPORTED
-    assert repo.has_labels(first.id or 0, "ground_truth") is True
-    for item in (second, third):
+    assert review.remove_approved() == 3
+    for item in (first, second, third):
         item_id = item.id or 0
         updated = repo.get_item(item_id)
         assert updated is not None

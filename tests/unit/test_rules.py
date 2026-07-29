@@ -52,5 +52,6 @@ def test_review_transition() -> None:
 
     allow_review(ReviewStatus.NEEDS_REVIEW, ReviewStatus.APPROVED)
     allow_review(ReviewStatus.APPROVED, ReviewStatus.NEEDS_REVIEW)
+    allow_review(ReviewStatus.EXPORTED, ReviewStatus.NEEDS_REVIEW)
     with pytest.raises(StateError, match="Cannot change"):
         allow_review(ReviewStatus.NEW, ReviewStatus.APPROVED)

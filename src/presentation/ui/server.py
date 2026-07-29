@@ -195,7 +195,10 @@ class UiServer:
                             "Wait for the active export before removing approvals"
                         )
                     removed = context.review.remove_approved()
-                    return f"Returned {removed} approved samples to needs_review"
+                    return (
+                        f"Returned {removed} approved or exported samples "
+                        "to needs_review"
+                    )
                 if path == "/actions/export":
                     started = context.pipeline.start_export()
                     return (
@@ -309,9 +312,10 @@ class UiServer:
                 """Describe the effect of removing all approvals."""
 
                 return (
-                    "Return every currently approved sample to needs_review? "
-                    "Approved ground truth will be removed. Predictions, suggestions, "
-                    "source files, routed copies, and exported versions stay unchanged."
+                    "Clear every approved or exported selection and return it to "
+                    "needs_review? Active ground truth will be removed. Predictions, "
+                    "suggestions, source files, routed copies, and existing export "
+                    "folders stay unchanged."
                 )
 
             def _item_card(self, item: DataItem, return_to: str) -> str:

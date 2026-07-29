@@ -474,20 +474,26 @@ class SqliteRepo:
             )
 
     def remove_batch(self, after_id: int, limit: int) -> tuple[int, int]:
-        """Remove one bounded batch of active approvals."""
+        """Clear one bounded batch of export selections."""
 
         timestamp = datetime.now().astimezone().isoformat()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             rows = connection.execute(
                 """
-                SELECT id FROM items
-                WHERE id > ? AND review_status = ?
+                SELECT id, review_status FROM items
+                WHERE id > ? AND review_status IN (?, ?)
                 ORDER BY id LIMIT ?
                 """,
-                (after_id, ReviewStatus.APPROVED.value, limit),
+                (
+                    after_id,
+                    ReviewStatus.APPROVED.value,
+                    ReviewStatus.EXPORTED.value,
+                    limit,
+                ),
             ).fetchall()
             identifiers = [int(row["id"]) for row in rows]
+            old_status = {int(row["id"]): str(row["review_status"]) for row in rows}
             if not identifiers:
                 return after_id, 0
             placeholders = ",".join("?" for _ in identifiers)
@@ -495,7 +501,7 @@ class SqliteRepo:
                 f"""
                 UPDATE items SET review_status = ?, route = ?, route_reason = ?,
                     destination_path = NULL, updated_at = ?
-                WHERE id IN ({placeholders}) AND review_status = ?
+                WHERE id IN ({placeholders}) AND review_status IN (?, ?)
                 """,
                 (
                     ReviewStatus.NEEDS_REVIEW.value,
@@ -504,6 +510,7 @@ class SqliteRepo:
                     timestamp,
                     *identifiers,
                     ReviewStatus.APPROVED.value,
+                    ReviewStatus.EXPORTED.value,
                 ),
             )
             connection.execute(
@@ -520,9 +527,9 @@ class SqliteRepo:
                     (
                         item_id,
                         "remove_approval",
-                        ReviewStatus.APPROVED.value,
+                        old_status[item_id],
                         ReviewStatus.NEEDS_REVIEW.value,
-                        "Removed approved ground truth; suggestions preserved",
+                        "Cleared export selection; suggestions preserved",
                         timestamp,
                     )
                     for item_id in identifiers

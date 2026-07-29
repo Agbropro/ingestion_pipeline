@@ -469,7 +469,7 @@ class ReviewService:
         return approved, skipped
 
     def remove_approved(self) -> int:
-        """Return all active approvals to review in bounded batches."""
+        """Return approved and exported selections to review."""
 
         started = time.perf_counter()
         removed = 0

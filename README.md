@@ -319,20 +319,24 @@ can still dominate approval time.
 
 ### Removing all approvals
 
-**Remove all approved** is the safe bulk undo for active approvals. It works across
-the complete database, not only the visible page or filters. After confirmation, it:
+**Remove all approved** clears the active selection for both `approved` and
+`exported` records. It works across the complete database, not only the visible page
+or filters. After confirmation, it:
 
-- changes every item whose current review status is `approved` to `needs_review`;
+- changes every item whose current review status is `approved` or `exported` to
+  `needs_review`;
 - changes its route to `needs_review` with reason `bulk_approval_removed`;
 - deletes its approved `ground_truth` record;
 - preserves predictions and suggested labels so the model result can be reviewed
   again;
 - writes a separate `remove_approval` audit event for every changed item.
 
-The operation deliberately does not modify records already marked `exported`.
-Immutable export versions, source images, and previously routed file copies are
-never deleted or moved. The destination recorded on each returned database item is
-cleared because it is no longer approved.
+Existing immutable export folders, source images, and previously routed file copies
+are never deleted or moved. Resetting an `exported` record changes only active
+database selection state; the old version remains a historical snapshot. The
+destination recorded on each returned database item is cleared because it is no
+longer approved. After choosing and approving a different set, **Export approved**
+creates the next version containing that new selection.
 
 Removal uses the same `runtime.approval_batch_size` setting as bulk approval. Each
 bounded batch is selected, updated, cleared, and audited inside one SQLite
