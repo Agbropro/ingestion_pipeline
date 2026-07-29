@@ -52,7 +52,7 @@ def build_app(config: AppConfig, config_path: Path) -> UiServer:
         router,
         config.auto_label.suggestion_field,
         config.auto_label.ground_truth_field,
-        config.runtime.queue_size,
+        config.runtime.approval_batch_size,
     )
     thumbnails = ThumbnailCache(
         config.storage.thumbnail_path,

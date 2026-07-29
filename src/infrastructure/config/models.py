@@ -174,6 +174,8 @@ class ExportConfig(ConfigModel):
     approved_only: bool
     copy_media: bool
     versioned: bool
+    copy_workers: int = Field(default=1, gt=0, le=16)
+    progress_interval: int = Field(default=250, gt=0)
 
 
 class StorageConfig(ConfigModel):
@@ -191,6 +193,7 @@ class RuntimeConfig(ConfigModel):
     queue_size: int = Field(gt=0)
     discovery_workers: int = Field(default=4, gt=0, le=16)
     discovery_log_interval: int = Field(default=500, gt=0)
+    approval_batch_size: int = Field(default=500, gt=0, le=2000)
     resume: bool
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     fail_fast: bool = False

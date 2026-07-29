@@ -11,7 +11,15 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from ..domain.errors import PipelineError
-from ..domain.models import AuditEntry, DataItem, Detection, RouteResult, SuggestedLabel
+from ..domain.models import (
+    ApprovalChange,
+    AuditEntry,
+    DataItem,
+    Detection,
+    ExportProgress,
+    RouteResult,
+    SuggestedLabel,
+)
 from ..domain.ports import ExportPort, ItemRepo, ModelPort, RouterPort
 from ..domain.rules import allow_review, route_prediction
 from ..domain.states import ProcessStatus, ReviewStatus, RouteKind
@@ -46,6 +54,12 @@ class PipelineService:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._last_error: str | None = None
+        self._export_thread: threading.Thread | None = None
+        self._export_lock = threading.Lock()
+        self._export_status = "idle"
+        self._export_error: str | None = None
+        self._export_path: str | None = None
+        self._export_progress: ExportProgress | None = None
 
     def discover_data(self) -> int:
         """Discover and register source images."""
@@ -57,6 +71,8 @@ class PipelineService:
     def start_run(self) -> bool:
         """Start background inference when idle."""
 
+        if self._export_thread is not None and self._export_thread.is_alive():
+            raise ValueError("Wait for the active export before processing")
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return False
@@ -102,12 +118,51 @@ class PipelineService:
         path, identifiers, assignments = self._exporter.export_data(
             self._repo.approved_items(),
             self._class_names,
+            self._set_progress,
         )
-        for item_id, split in assignments.items():
-            self._repo.set_split(item_id, split)
-        self._repo.mark_exported(identifiers)
+        self._repo.finalize_export(assignments)
         LOGGER.info("Exported %d samples to %s", len(identifiers), path)
         return str(path)
+
+    def start_export(self) -> bool:
+        """Start a background dataset export when idle."""
+
+        if self._thread is not None and self._thread.is_alive():
+            raise ValueError("Stop processing before starting an export")
+        with self._export_lock:
+            if self._export_thread is not None and self._export_thread.is_alive():
+                return False
+            self._export_status = "running"
+            self._export_error = None
+            self._export_path = None
+            self._export_progress = None
+            self._export_thread = threading.Thread(
+                target=self._run_export,
+                name="pipeline-export",
+                daemon=True,
+            )
+            self._export_thread.start()
+        return True
+
+    def export_state(self) -> dict[str, object]:
+        """Return lightweight background export state."""
+
+        with self._export_lock:
+            progress = self._export_progress
+            return {
+                "status": self._export_status,
+                "running": (
+                    self._export_thread is not None and self._export_thread.is_alive()
+                ),
+                "error": self._export_error,
+                "path": self._export_path,
+                "completed": progress.completed if progress else 0,
+                "total": progress.total if progress else 0,
+                "bytes_copied": progress.bytes_copied if progress else 0,
+                "images_per_second": (progress.images_per_second if progress else 0.0),
+                "bytes_per_second": progress.bytes_per_second if progress else 0.0,
+                "eta_seconds": progress.eta_seconds if progress else 0.0,
+            }
 
     def run_state(self) -> dict[str, object]:
         """Return lightweight processing state."""
@@ -132,7 +187,29 @@ class PipelineService:
             "stop_requested": self._stop.is_set(),
             "last_error": self._last_error,
             "counts": counts,
+            "export": self.export_state(),
         }
+
+    def _run_export(self) -> None:
+        """Run one export at the background boundary."""
+
+        try:
+            path = self.export_data()
+        except Exception as exc:
+            with self._export_lock:
+                self._export_status = "failed"
+                self._export_error = str(exc)
+            LOGGER.exception("Background export failed")
+            return
+        with self._export_lock:
+            self._export_status = "finished"
+            self._export_path = path
+
+    def _set_progress(self, progress: ExportProgress) -> None:
+        """Store the latest bounded export progress."""
+
+        with self._export_lock:
+            self._export_progress = progress
 
     def _process_batch(self, items: list[DataItem], run_id: str) -> int:
         """Predict and persist one batch."""
@@ -324,25 +401,71 @@ class ReviewService:
     def approve_all(self) -> tuple[int, int]:
         """Approve every reviewable positive sample in bounded pages."""
 
+        started = time.perf_counter()
         approved = 0
         skipped = 0
         after_id = 0
         while True:
-            items = self._repo.get_reviewable(after_id, self._batch_size)
-            if not items:
+            batch = self._repo.get_review_batch(
+                after_id,
+                self._batch_size,
+                self._suggestion_field,
+                self._ground_truth_field,
+            )
+            if not batch:
                 break
-            after_id = items[-1].id or after_id
-            for item in items:
-                if item.id is None or not self._bulk_eligible(item):
+            after_id = batch[-1][0].id or after_id
+            changes: list[ApprovalChange] = []
+            for item, labels in batch:
+                if (
+                    item.id is None
+                    or item.route is RouteKind.NO_DETECTION
+                    or not labels
+                ):
                     skipped += 1
                     continue
                 try:
-                    self.approve_item(item.id)
+                    allow_review(item.review_status, ReviewStatus.APPROVED)
+                    result = RouteResult(
+                        RouteKind.APPROVED,
+                        "human_approved",
+                        ReviewStatus.APPROVED,
+                    )
+                    destination = self._router.route_item(item, result)
                 except (PipelineError, OSError, ValueError) as exc:
                     skipped += 1
                     LOGGER.error("Bulk approval skipped item %s: %s", item.id, exc)
                     continue
-                approved += 1
+                changes.append(
+                    ApprovalChange(
+                        item_id=item.id,
+                        labels=labels,
+                        old_status=item.review_status,
+                        route=RouteKind.APPROVED,
+                        reason="human_approved",
+                        destination_path=destination,
+                        detail=(
+                            "Approved corrected ground truth"
+                            if item.review_status is ReviewStatus.REVIEWED
+                            else "Accepted suggested labels unchanged"
+                        ),
+                    )
+                )
+            self._repo.approve_batch(changes)
+            approved += len(changes)
+            elapsed = max(time.perf_counter() - started, 0.001)
+            LOGGER.info(
+                "Bulk approval progress: approved=%d skipped=%d rate=%.1f items/s",
+                approved,
+                skipped,
+                (approved + skipped) / elapsed,
+            )
+        LOGGER.info(
+            "Bulk approval finished: approved=%d skipped=%d elapsed=%.1fs",
+            approved,
+            skipped,
+            time.perf_counter() - started,
+        )
         return approved, skipped
 
     def reject_item(self, item_id: int) -> None:
@@ -379,18 +502,6 @@ class ReviewService:
         item.route_reason = reason
         item.updated_at = datetime.now(timezone.utc)
         self._repo.set_route(item)
-
-    def _bulk_eligible(self, item: DataItem) -> bool:
-        """Check whether bulk approval is safe for an item."""
-
-        if item.route is RouteKind.NO_DETECTION:
-            return False
-        field = (
-            self._ground_truth_field
-            if item.review_status is ReviewStatus.REVIEWED
-            else self._suggestion_field
-        )
-        return bool(self._repo.get_labels(item.id or 0, field))
 
     @staticmethod
     def _validate_labels(

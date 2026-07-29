@@ -126,3 +126,30 @@ class AuditEntry:
     new_status: ReviewStatus
     detail: str = ""
     created_at: datetime = field(default_factory=utc_now)
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalChange:
+    """Describe one bulk ground-truth approval."""
+
+    item_id: int
+    labels: tuple[Detection, ...]
+    old_status: ReviewStatus
+    route: RouteKind
+    reason: str
+    destination_path: Path | None
+    detail: str
+    created_at: datetime = field(default_factory=utc_now)
+
+
+@dataclass(frozen=True, slots=True)
+class ExportProgress:
+    """Describe bounded dataset export progress."""
+
+    completed: int
+    total: int
+    bytes_copied: int
+    elapsed_seconds: float
+    images_per_second: float
+    bytes_per_second: float
+    eta_seconds: float

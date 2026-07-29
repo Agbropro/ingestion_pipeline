@@ -17,4 +17,3 @@ exports/
 *.db
 *.db-shm
 *.db-wal
-tests/

@@ -88,6 +88,8 @@ export:
   approved_only: true
   copy_media: true
   versioned: true
+  copy_workers: 1
+  progress_interval: 250
 
 storage:
   database_path: "var/pipeline.db"
@@ -99,6 +101,7 @@ runtime:
   queue_size: 32
   discovery_workers: 4
   discovery_log_interval: 500
+  approval_batch_size: 500
   resume: true
   log_level: "INFO"
   fail_fast: false

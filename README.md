@@ -246,8 +246,9 @@ The numbered controls are:
 8. Filter `Review = approved` to check what will be exported. If the positive
    predictions do not need individual inspection, use **Approve all positives**
    instead.
-9. Click **Export approved**. The result message reports the new version directory,
-   such as `exports/my_dataset_v001`.
+9. Click **Export approved**. Export runs in the background, the button reports
+   progress, and the completed version path appears beside it, such as
+   `exports/my_dataset_v001`.
 
 ### Discovery performance
 
@@ -280,7 +281,10 @@ Example output:
 ### Bulk approval
 
 **Approve all positives** works across the complete database, not only the current
-page or active filters. It walks reviewable records in bounded batches and approves:
+page or active filters. The button reads **Approving…** while the request is active.
+The service reads candidate labels in bounded batches and writes each batch in one
+SQLite transaction while preserving an individual audit event for every item. It
+approves:
 
 - completed `pre_approved` or `needs_review` items with non-empty suggestions;
 - `reviewed` items with non-empty corrected ground truth.
@@ -295,6 +299,19 @@ The confirmation dialog states whether routing is dry-run or active. When
 `operation.dry_run` is `false`, bulk approval also performs the configured copy/move
 routing for every newly approved item. After bulk approval, click **Export approved**
 to create the immutable dataset version.
+
+Configure the transaction size under `runtime`:
+
+```yaml
+runtime:
+  approval_batch_size: 500
+```
+
+The supported range is 1 through 2,000. A value of 500 substantially reduces
+transaction overhead while keeping memory bounded. SQLite performance is usually
+best when `storage.database_path` is on SSD or NVMe. With `operation.dry_run: true`,
+bulk approval performs no media copies; with dry-run disabled, filesystem routing
+can still dominate approval time.
 
 ### Correcting bounding boxes
 
@@ -668,6 +685,44 @@ can make the final counts approximate rather than exactly match the requested ra
 Set `split.strategy: "hash"` to treat each unique image as an independent group. The
 manifest records source paths, hashes, split, and label counts. `version.json` records
 the prefix, parent version, counts, class distribution, time, and export settings.
+
+Export runs in a background thread, so the HTTP request returns immediately and the
+review UI remains available. The toolbar button shows `Exporting… completed/total`;
+when finished it becomes **Export again** and displays the created path. Processing
+cannot start during an active export, and export cannot start during inference.
+
+Media copying uses a bounded configurable worker pool:
+
+```yaml
+export:
+  root_path: "exports"
+  name_prefix: "my_dataset"
+  format: "yolo"
+  approved_only: true
+  copy_media: true
+  versioned: true
+  copy_workers: 1
+  progress_interval: 250
+```
+
+Use one copy worker when the source or destination is a rotating HDD. Parallel copies
+on one mechanical disk usually increase seeking and can reduce throughput. Start
+with four workers when both the source and destination are SSD/NVMe, then compare the
+reported rate. The supported range is 1 through 16.
+
+`progress_interval` controls how often export progress is logged and sent to the UI.
+Each progress line includes completed and total images, copied MiB, images/second,
+MiB/second, and ETA. Split assignments, exported review statuses, and per-item
+export audit events are finalized together in one SQLite transaction only after
+file creation succeeds.
+
+Example:
+
+```text
+[INFO] [EXPORT] Starting export my_dataset_v003 with 12000 items and 1 copy workers
+[INFO] [EXPORT] Export progress: completed=250 total=12000 copied=480.2 MiB rate=18.4 images/s throughput=35.3 MiB/s eta=638.6s
+[INFO] [EXPORT] Finished export my_dataset_v003 with 12000 items and 23041.7 MiB copied
+```
 
 ## Training workflow
 

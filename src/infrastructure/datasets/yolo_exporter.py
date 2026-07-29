@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
+import time
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 import yaml  # type: ignore[import-untyped]
 
 from ...domain.errors import ExportError
-from ...domain.models import DataItem, Detection
+from ...domain.models import DataItem, Detection, ExportProgress
 from ..config.models import ExportConfig, SplitConfig
 
 SPLIT_NAMES = ("train", "val", "test")
+LOGGER = logging.getLogger("EXPORT")
 
 
 class YoloExporter:
@@ -30,6 +35,7 @@ class YoloExporter:
         self,
         items: Iterable[tuple[DataItem, tuple[Detection, ...]]],
         class_names: dict[int, str],
+        progress: Callable[[ExportProgress], None] | None = None,
     ) -> tuple[Path, list[int], dict[int, str]]:
         """Export data and return its path, identifiers, and split assignments."""
 
@@ -53,25 +59,78 @@ class YoloExporter:
         identifiers: list[int] = []
         assignments: dict[int, str] = {}
         manifest = target / "manifest.jsonl"
+        started = time.perf_counter()
+        bytes_copied = 0
+        completed = 0
+        total = len(materialized)
+        jobs = [
+            (item, labels, split_map[self._group_key(item)])
+            for item, labels in materialized
+        ]
+        LOGGER.info(
+            "Starting export %s with %d items and %d copy workers",
+            version_name,
+            total,
+            self._config.copy_workers,
+        )
+        if progress is not None:
+            progress(
+                ExportProgress(
+                    completed=0,
+                    total=total,
+                    bytes_copied=0,
+                    elapsed_seconds=0.0,
+                    images_per_second=0.0,
+                    bytes_per_second=0.0,
+                    eta_seconds=0.0,
+                )
+            )
         try:
-            with manifest.open("w", encoding="utf-8") as stream:
-                for item, labels in materialized:
-                    split = split_map[self._group_key(item)]
-                    self._write_item(target, item, labels, split)
-                    counts[split] += 1
-                    distribution.update(str(label.class_id) for label in labels)
-                    if item.id is not None:
-                        identifiers.append(item.id)
-                        assignments[item.id] = split
-                    entry = {
-                        "item_id": item.id,
-                        "source_path": str(item.source_path),
-                        "relative_path": item.relative_path.as_posix(),
-                        "file_hash": item.file_hash,
-                        "split": split,
-                        "label_count": len(labels),
-                    }
-                    stream.write(json.dumps(entry, sort_keys=True) + "\n")
+            with (
+                manifest.open("w", encoding="utf-8") as stream,
+                ThreadPoolExecutor(
+                    max_workers=self._config.copy_workers,
+                    thread_name_prefix="export-copy",
+                ) as executor,
+            ):
+                write_job = partial(self._write_job, target)
+                batch_size = self._config.copy_workers * 4
+                for offset in range(0, total, batch_size):
+                    batch = jobs[offset : offset + batch_size]
+                    copied = executor.map(write_job, batch)
+                    for (item, labels, split), byte_count in zip(
+                        batch,
+                        copied,
+                        strict=True,
+                    ):
+                        bytes_copied += byte_count
+                        completed += 1
+                        counts[split] += 1
+                        distribution.update(str(label.class_id) for label in labels)
+                        if item.id is not None:
+                            identifiers.append(item.id)
+                            assignments[item.id] = split
+                        entry = {
+                            "item_id": item.id,
+                            "source_path": str(item.source_path),
+                            "relative_path": item.relative_path.as_posix(),
+                            "file_hash": item.file_hash,
+                            "split": split,
+                            "label_count": len(labels),
+                        }
+                        stream.write(json.dumps(entry, sort_keys=True) + "\n")
+                        if (
+                            completed % self._config.progress_interval == 0
+                            or completed == total
+                        ):
+                            state = self._log_progress(
+                                completed,
+                                total,
+                                bytes_copied,
+                                started,
+                            )
+                            if progress is not None:
+                                progress(state)
             self._write_metadata(
                 target,
                 version_name,
@@ -83,7 +142,23 @@ class YoloExporter:
             )
         except Exception as exc:
             raise ExportError(f"Unable to create export {target}: {exc}") from exc
+        LOGGER.info(
+            "Finished export %s with %d items and %.1f MiB copied",
+            version_name,
+            completed,
+            bytes_copied / 1024**2,
+        )
         return target, identifiers, assignments
+
+    def _write_job(
+        self,
+        target: Path,
+        job: tuple[DataItem, tuple[Detection, ...], str],
+    ) -> int:
+        """Write one bounded export job."""
+
+        item, labels, split = job
+        return self._write_item(target, item, labels, split)
 
     def _create_dirs(self, target: Path) -> None:
         """Create the complete YOLO split layout."""
@@ -171,7 +246,7 @@ class YoloExporter:
         item: DataItem,
         labels: tuple[Detection, ...],
         split: str,
-    ) -> None:
+    ) -> int:
         """Write one image and YOLO label file."""
 
         relative = item.relative_path
@@ -179,11 +254,47 @@ class YoloExporter:
         label_path = target / "labels" / split / relative.with_suffix(".txt")
         image_path.parent.mkdir(parents=True, exist_ok=True)
         label_path.parent.mkdir(parents=True, exist_ok=True)
+        bytes_copied = 0
         if self._config.copy_media:
             shutil.copy2(item.source_path, image_path)
+            bytes_copied = item.source_path.stat().st_size
         rows = [self._format_label(label, item.width, item.height) for label in labels]
         label_path.write_text(
             "\n".join(rows) + ("\n" if rows else ""), encoding="utf-8"
+        )
+        return bytes_copied
+
+    @staticmethod
+    def _log_progress(
+        completed: int,
+        total: int,
+        bytes_copied: int,
+        started: float,
+    ) -> ExportProgress:
+        """Log export throughput and estimated completion time."""
+
+        elapsed = max(time.perf_counter() - started, 0.001)
+        rate = completed / elapsed
+        byte_rate = bytes_copied / elapsed
+        eta = (total - completed) / rate if rate > 0 else 0.0
+        LOGGER.info(
+            "Export progress: completed=%d total=%d copied=%.1f MiB "
+            "rate=%.1f images/s throughput=%.1f MiB/s eta=%.1fs",
+            completed,
+            total,
+            bytes_copied / 1024**2,
+            rate,
+            byte_rate / 1024**2,
+            eta,
+        )
+        return ExportProgress(
+            completed=completed,
+            total=total,
+            bytes_copied=bytes_copied,
+            elapsed_seconds=elapsed,
+            images_per_second=rate,
+            bytes_per_second=byte_rate,
+            eta_seconds=eta,
         )
 
     def _write_metadata(
@@ -229,6 +340,7 @@ class YoloExporter:
             "class_distribution": dict(distribution),
             "export_format": self._config.format,
             "copy_media": self._config.copy_media,
+            "copy_workers": self._config.copy_workers,
         }
         (target / "version.json").write_text(
             json.dumps(version, indent=2, sort_keys=True) + "\n",

@@ -10,7 +10,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ...domain.models import AuditEntry, DataItem, Detection, Prediction, SuggestedLabel
+from ...domain.models import (
+    ApprovalChange,
+    AuditEntry,
+    DataItem,
+    Detection,
+    Prediction,
+    SuggestedLabel,
+)
 from ...domain.states import ProcessStatus, ReviewStatus, RouteKind, TaskType
 
 _SCHEMA = """
@@ -201,6 +208,55 @@ class SqliteRepo:
             ).fetchall()
         return [self._to_item(row) for row in rows]
 
+    def get_review_batch(
+        self,
+        after_id: int,
+        limit: int,
+        suggestion_field: str,
+        ground_truth_field: str,
+    ) -> list[tuple[DataItem, tuple[Detection, ...]]]:
+        """Return reviewable items with their candidate labels."""
+
+        suggestion = self._label_table(suggestion_field)
+        ground_truth = self._label_table(ground_truth_field)
+        statuses = (
+            ReviewStatus.PRE_APPROVED.value,
+            ReviewStatus.NEEDS_REVIEW.value,
+            ReviewStatus.REVIEWED.value,
+        )
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT items.*,
+                    suggested.labels_json AS suggested_json,
+                    ground.labels_json AS ground_json
+                FROM items
+                LEFT JOIN {suggestion} AS suggested
+                    ON suggested.item_id = items.id
+                LEFT JOIN {ground_truth} AS ground
+                    ON ground.item_id = items.id
+                WHERE items.id > ? AND items.process_status = ?
+                  AND items.review_status IN (?, ?, ?)
+                ORDER BY items.id LIMIT ?
+                """,
+                (
+                    after_id,
+                    ProcessStatus.COMPLETED.value,
+                    *statuses,
+                    limit,
+                ),
+            ).fetchall()
+        batch = []
+        for row in rows:
+            value = (
+                row["ground_json"]
+                if row["review_status"] == ReviewStatus.REVIEWED.value
+                else row["suggested_json"]
+            )
+            labels = self._decode_labels(value) if value is not None else ()
+            batch.append((self._to_item(row), labels))
+        return batch
+
     def list_items(
         self,
         page: int,
@@ -353,6 +409,70 @@ class SqliteRepo:
                 ),
             )
 
+    def approve_batch(self, changes: list[ApprovalChange]) -> None:
+        """Persist a batch of approvals atomically."""
+
+        if not changes:
+            return
+        with self._connect() as connection:
+            connection.executemany(
+                """
+                UPDATE items SET review_status = ?, route = ?, route_reason = ?,
+                    destination_path = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                [
+                    (
+                        ReviewStatus.APPROVED.value,
+                        change.route.value,
+                        change.reason,
+                        (
+                            str(change.destination_path)
+                            if change.destination_path is not None
+                            else None
+                        ),
+                        change.created_at.isoformat(),
+                        change.item_id,
+                    )
+                    for change in changes
+                ],
+            )
+            connection.executemany(
+                """
+                INSERT INTO ground_truth (item_id, labels_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(item_id) DO UPDATE SET
+                    labels_json = excluded.labels_json,
+                    updated_at = excluded.updated_at
+                """,
+                [
+                    (
+                        change.item_id,
+                        self._encode_labels(change.labels),
+                        change.created_at.isoformat(),
+                    )
+                    for change in changes
+                ],
+            )
+            connection.executemany(
+                """
+                INSERT INTO review_audit (
+                    item_id, action, old_status, new_status, detail, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        change.item_id,
+                        "approve",
+                        change.old_status.value,
+                        ReviewStatus.APPROVED.value,
+                        change.detail,
+                        change.created_at.isoformat(),
+                    )
+                    for change in changes
+                ],
+            )
+
     def get_labels(self, item_id: int, field: str) -> tuple[Detection, ...]:
         """Return labels from a named logical field."""
 
@@ -440,6 +560,65 @@ class SqliteRepo:
                         timestamp,
                     )
                     for row in rows
+                ],
+            )
+
+    def finalize_export(self, assignments: dict[int, str]) -> None:
+        """Persist split assignments and export audits atomically."""
+
+        if not assignments:
+            return
+        identifiers = set(assignments)
+        timestamp = datetime.now().astimezone().isoformat()
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, review_status FROM items
+                WHERE review_status IN (?, ?)
+                """,
+                (ReviewStatus.APPROVED.value, ReviewStatus.EXPORTED.value),
+            ).fetchall()
+            old_status = {
+                int(row["id"]): str(row["review_status"])
+                for row in rows
+                if int(row["id"]) in identifiers
+            }
+            eligible = {
+                item_id: split
+                for item_id, split in assignments.items()
+                if item_id in old_status
+            }
+            connection.executemany(
+                """
+                UPDATE items SET dataset_split = ?, review_status = ?,
+                    updated_at = ? WHERE id = ?
+                """,
+                [
+                    (
+                        split,
+                        ReviewStatus.EXPORTED.value,
+                        timestamp,
+                        item_id,
+                    )
+                    for item_id, split in eligible.items()
+                ],
+            )
+            connection.executemany(
+                """
+                INSERT INTO review_audit (
+                    item_id, action, old_status, new_status, detail, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        item_id,
+                        "export",
+                        old_status.get(item_id, ReviewStatus.APPROVED.value),
+                        ReviewStatus.EXPORTED.value,
+                        "Included in immutable dataset export",
+                        timestamp,
+                    )
+                    for item_id in eligible
                 ],
             )
 

@@ -41,6 +41,24 @@ def run_button(state: dict[str, object]) -> tuple[str, str, str]:
     return "Start processing", "idle", ""
 
 
+def export_button(state: dict[str, object]) -> tuple[str, str, str, str]:
+    """Return export button and summary display values."""
+
+    status = str(state.get("status", "idle"))
+    raw_completed = state.get("completed", 0)
+    raw_total = state.get("total", 0)
+    completed = raw_completed if isinstance(raw_completed, int) else 0
+    total = raw_total if isinstance(raw_total, int) else 0
+    if status == "running":
+        progress = f" {completed}/{total}" if total else ""
+        return f"Exporting…{progress}", status, " disabled", ""
+    if status == "failed":
+        return "Retry export", status, "", f"Export failed: {state.get('error', '')}"
+    if status == "finished":
+        return "Export again", status, "", f"Export finished: {state.get('path', '')}"
+    return "Export approved", "idle", "", ""
+
+
 @dataclass(frozen=True, slots=True)
 class UiContext:
     """Provide UI-facing application dependencies."""
@@ -172,7 +190,12 @@ class UiServer:
                         f"skipped {skipped} items requiring individual review"
                     )
                 if path == "/actions/export":
-                    return f"Export created: {context.pipeline.export_data()}"
+                    started = context.pipeline.start_export()
+                    return (
+                        "Export started in background"
+                        if started
+                        else "Export already running"
+                    )
                 item_id = int(body.get("item_id", ["0"])[0])
                 actions: dict[str, Callable[[int], None]] = {
                     "/actions/approve": context.review.approve_item,
@@ -215,14 +238,29 @@ class UiServer:
                     cards.append(self._item_card(item, return_to))
                 pages = max((total + context.page_size - 1) // context.page_size, 1)
                 message = html.escape(query.get("message", [""])[0])
-                run_label, run_state, run_disabled = run_button(
-                    context.pipeline.run_state()
-                )
+                pipeline_state = context.pipeline.run_state()
+                run_label, run_state, run_disabled = run_button(pipeline_state)
+                raw_export = pipeline_state.get("export", {})
+                export_state = raw_export if isinstance(raw_export, dict) else {}
+                (
+                    export_label,
+                    export_status,
+                    export_disabled,
+                    export_summary,
+                ) = export_button(export_state)
                 content = _PAGE.format(
                     config=html.escape(str(context.config_path)),
                     run_label=run_label,
                     run_state=run_state,
                     run_disabled=run_disabled,
+                    export_label=html.escape(export_label),
+                    export_state=html.escape(export_status, quote=True),
+                    export_disabled=export_disabled,
+                    export_summary=(
+                        f'<div class="sub">{html.escape(export_summary)}</div>'
+                        if export_summary
+                        else ""
+                    ),
                     bulk_warning=html.escape(
                         self._bulk_warning(),
                         quote=True,
@@ -751,12 +789,15 @@ label {{ color:var(--muted); }}
       <button id="start-processing" data-run-state="{run_state}"{run_disabled}>{run_label}</button>
     </form>
     <form method="post" action="/actions/stop"><button>Stop safely</button></form>
-    <form method="post" action="/actions/approve-all"
-      onsubmit="return confirm('{bulk_warning}')">
-      <button>Approve all positives</button>
+    <form id="approve-all-form" method="post" action="/actions/approve-all"
+      onsubmit="if (!confirm('{bulk_warning}')) return false; this.querySelector('button').textContent='Approving…'; this.querySelector('button').disabled=true; return true">
+      <button id="approve-all-button">Approve all positives</button>
     </form>
-    <form method="post" action="/actions/export"><button>Export approved</button></form>
+    <form method="post" action="/actions/export">
+      <button id="export-button" data-export-state="{export_state}"{export_disabled}>{export_label}</button>
+    </form>
   </div>
+  {export_summary}
 </header>
 <main>
   {message}
@@ -786,7 +827,9 @@ if (savedScroll !== null) {{
   window.requestAnimationFrame(() => window.scrollTo(0, Number(savedScroll)));
 }}
 const startButton = document.getElementById("start-processing");
+const exportButton = document.getElementById("export-button");
 let observedRun = startButton.dataset.runState === "running";
+let observedExport = exportButton.dataset.exportState === "running";
 function showRun(state) {{
   startButton.dataset.runState = state;
   if (state === "running") {{
@@ -802,24 +845,44 @@ function showRun(state) {{
   startButton.textContent = state === "failed" ? "Retry processing" : "Start processing";
   startButton.disabled = false;
 }}
-async function refreshRun() {{
+function showExport(state) {{
+  const status = state.status || "idle";
+  exportButton.dataset.exportState = status;
+  if (status === "running") {{
+    const progress = state.total ? ` ${{state.completed}}/${{state.total}}` : "";
+    exportButton.textContent = `Exporting…${{progress}}`;
+    exportButton.disabled = true;
+    return;
+  }}
+  exportButton.textContent = status === "failed" ? "Retry export" :
+    status === "finished" ? "Export again" : "Export approved";
+  exportButton.disabled = false;
+}}
+async function refreshState() {{
   try {{
     const response = await fetch("/api/status", {{cache:"no-store"}});
     const state = await response.json();
     if (state.status === "running") {{
       observedRun = true;
       showRun("running");
-      window.setTimeout(refreshRun, 1200);
+    }} else showRun(state.status);
+    const exportState = state.export || {{status:"idle"}};
+    if (exportState.status === "running") observedExport = true;
+    showExport(exportState);
+    const runFinished = observedRun && state.status !== "running";
+    const exportFinished = observedExport && exportState.status !== "running";
+    if (runFinished || exportFinished) {{
+      window.location.reload();
       return;
     }}
-    showRun(state.status);
-    if (observedRun) window.location.reload();
+    if (state.status === "running" || exportState.status === "running")
+      window.setTimeout(refreshState, 1200);
   }} catch (error) {{
     console.debug("Status refresh unavailable", error);
-    window.setTimeout(refreshRun, 3000);
+    window.setTimeout(refreshState, 3000);
   }}
 }}
-window.setTimeout(refreshRun, 1200);
+window.setTimeout(refreshState, 1200);
 </script>
 </body>
 </html>"""

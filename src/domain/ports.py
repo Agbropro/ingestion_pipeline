@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Protocol
 
 from .models import (
+    ApprovalChange,
     AuditEntry,
     DataItem,
     Detection,
+    ExportProgress,
     Prediction,
     RouteResult,
     SuggestedLabel,
@@ -37,6 +39,15 @@ class ItemRepo(Protocol):
 
     def get_reviewable(self, after_id: int, limit: int) -> list[DataItem]:
         """Return a bounded keyset page of reviewable items."""
+
+    def get_review_batch(
+        self,
+        after_id: int,
+        limit: int,
+        suggestion_field: str,
+        ground_truth_field: str,
+    ) -> list[tuple[DataItem, tuple[Detection, ...]]]:
+        """Return reviewable items with their candidate labels."""
 
     def list_items(
         self,
@@ -71,6 +82,9 @@ class ItemRepo(Protocol):
     ) -> None:
         """Update review status and optional ground truth."""
 
+    def approve_batch(self, changes: list[ApprovalChange]) -> None:
+        """Persist a batch of approvals atomically."""
+
     def get_labels(self, item_id: int, field: str) -> tuple[Detection, ...]:
         """Return labels from a named logical field."""
 
@@ -85,6 +99,9 @@ class ItemRepo(Protocol):
 
     def mark_exported(self, item_ids: list[int]) -> None:
         """Mark items as exported."""
+
+    def finalize_export(self, assignments: dict[int, str]) -> None:
+        """Persist split assignments and export audits atomically."""
 
     def status_counts(self) -> dict[str, int]:
         """Return lightweight status counts."""
@@ -125,5 +142,6 @@ class ExportPort(Protocol):
         self,
         items: Iterable[tuple[DataItem, tuple[Detection, ...]]],
         class_names: dict[int, str],
+        progress: Callable[[ExportProgress], None] | None = None,
     ) -> tuple[Path, list[int], dict[int, str]]:
         """Export data and return its path, identifiers, and split assignments."""
