@@ -243,3 +243,39 @@ def test_bulk_approval(tmp_path: Path) -> None:
     assert remaining is not None
     assert remaining.review_status is ReviewStatus.NEEDS_REVIEW
     assert remaining.route is RouteKind.NO_DETECTION
+
+
+def test_bulk_removal(tmp_path: Path) -> None:
+    """Remove active approvals while preserving exports and suggestions."""
+
+    repo = SqliteRepo(tmp_path / "state.db")
+    repo.initialize()
+    detection = Detection(0, "person", 0.8, 1, 2, 20, 30)
+    first = seed_suggestion(repo, tmp_path / "first.jpg", detection)
+    second = seed_suggestion(repo, tmp_path / "second.jpg", detection)
+    third = seed_suggestion(repo, tmp_path / "third.jpg", detection)
+    review = ReviewService(
+        repo,
+        FakeRouter(tmp_path / "routes"),
+        "suggested_labels",
+        "ground_truth",
+        1,
+    )
+    assert review.approve_all() == (3, 0)
+    repo.finalize_export({first.id or 0: "train"})
+
+    assert review.remove_approved() == 2
+    exported = repo.get_item(first.id or 0)
+    assert exported is not None
+    assert exported.review_status is ReviewStatus.EXPORTED
+    assert repo.has_labels(first.id or 0, "ground_truth") is True
+    for item in (second, third):
+        item_id = item.id or 0
+        updated = repo.get_item(item_id)
+        assert updated is not None
+        assert updated.review_status is ReviewStatus.NEEDS_REVIEW
+        assert updated.route is RouteKind.NEEDS_REVIEW
+        assert updated.route_reason == "bulk_approval_removed"
+        assert updated.destination_path is None
+        assert repo.has_labels(item_id, "ground_truth") is False
+        assert repo.get_labels(item_id, "suggested_labels") == (detection,)

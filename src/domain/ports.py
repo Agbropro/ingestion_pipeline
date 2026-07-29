@@ -85,6 +85,9 @@ class ItemRepo(Protocol):
     def approve_batch(self, changes: list[ApprovalChange]) -> None:
         """Persist a batch of approvals atomically."""
 
+    def remove_batch(self, after_id: int, limit: int) -> tuple[int, int]:
+        """Remove one bounded batch of active approvals."""
+
     def get_labels(self, item_id: int, field: str) -> tuple[Detection, ...]:
         """Return labels from a named logical field."""
 

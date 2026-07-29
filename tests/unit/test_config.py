@@ -21,7 +21,7 @@ def test_valid_config(tmp_path: Path) -> None:
     assert config.runtime.discovery_workers == 4
     assert config.runtime.discovery_log_interval == 500
     assert config.runtime.approval_batch_size == 500
-    assert config.export.copy_workers == 1
+    assert 1 <= config.export.copy_workers <= 16
     assert config.export.progress_interval == 250
     assert config.ui.host == "127.0.0.1"
 

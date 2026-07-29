@@ -218,6 +218,10 @@ The numbered controls are:
 7. **Export approved** creates the next immutable YOLO dataset version using approved
    ground truth only.
 
+The current toolbar also includes **Remove all approved**, which safely returns active
+approvals to `needs_review`. It is documented in detail under
+[Removing all approvals](#removing-all-approvals).
+
 ![CV Data Pipeline UI workflow](docs/images/ui-workflow.svg)
 
 ### Your first UI session
@@ -312,6 +316,28 @@ transaction overhead while keeping memory bounded. SQLite performance is usually
 best when `storage.database_path` is on SSD or NVMe. With `operation.dry_run: true`,
 bulk approval performs no media copies; with dry-run disabled, filesystem routing
 can still dominate approval time.
+
+### Removing all approvals
+
+**Remove all approved** is the safe bulk undo for active approvals. It works across
+the complete database, not only the visible page or filters. After confirmation, it:
+
+- changes every item whose current review status is `approved` to `needs_review`;
+- changes its route to `needs_review` with reason `bulk_approval_removed`;
+- deletes its approved `ground_truth` record;
+- preserves predictions and suggested labels so the model result can be reviewed
+  again;
+- writes a separate `remove_approval` audit event for every changed item.
+
+The operation deliberately does not modify records already marked `exported`.
+Immutable export versions, source images, and previously routed file copies are
+never deleted or moved. The destination recorded on each returned database item is
+cleared because it is no longer approved.
+
+Removal uses the same `runtime.approval_batch_size` setting as bulk approval. Each
+bounded batch is selected, updated, cleared, and audited inside one SQLite
+transaction. The UI button reads **Removing…** while the request is active and is
+disabled during an export to avoid changing its approval snapshot.
 
 ### Correcting bounding boxes
 

@@ -189,6 +189,13 @@ class UiServer:
                         f"Approved {approved} positive samples; "
                         f"skipped {skipped} items requiring individual review"
                     )
+                if path == "/actions/remove-approved":
+                    if context.pipeline.export_state().get("running"):
+                        raise ValueError(
+                            "Wait for the active export before removing approvals"
+                        )
+                    removed = context.review.remove_approved()
+                    return f"Returned {removed} approved samples to needs_review"
                 if path == "/actions/export":
                     started = context.pipeline.start_export()
                     return (
@@ -265,6 +272,11 @@ class UiServer:
                         self._bulk_warning(),
                         quote=True,
                     ),
+                    remove_warning=html.escape(
+                        self._remove_warning(),
+                        quote=True,
+                    ),
+                    remove_disabled=(" disabled" if export_status == "running" else ""),
                     message=f'<div class="message">{message}</div>' if message else "",
                     filters=self._filter_form(process, review, route),
                     cards="".join(cards)
@@ -290,6 +302,16 @@ class UiServer:
                 return (
                     f"{base} Active {context.routing_mode} routing will also "
                     "write files to approved destinations."
+                )
+
+            @staticmethod
+            def _remove_warning() -> str:
+                """Describe the effect of removing all approvals."""
+
+                return (
+                    "Return every currently approved sample to needs_review? "
+                    "Approved ground truth will be removed. Predictions, suggestions, "
+                    "source files, routed copies, and exported versions stay unchanged."
                 )
 
             def _item_card(self, item: DataItem, return_to: str) -> str:
@@ -793,6 +815,10 @@ label {{ color:var(--muted); }}
       onsubmit="if (!confirm('{bulk_warning}')) return false; this.querySelector('button').textContent='Approving…'; this.querySelector('button').disabled=true; return true">
       <button id="approve-all-button">Approve all positives</button>
     </form>
+    <form id="remove-approved-form" method="post" action="/actions/remove-approved"
+      onsubmit="if (!confirm('{remove_warning}')) return false; this.querySelector('button').textContent='Removing…'; this.querySelector('button').disabled=true; return true">
+      <button id="remove-approved-button" class="danger"{remove_disabled}>Remove all approved</button>
+    </form>
     <form method="post" action="/actions/export">
       <button id="export-button" data-export-state="{export_state}"{export_disabled}>{export_label}</button>
     </form>
@@ -828,6 +854,7 @@ if (savedScroll !== null) {{
 }}
 const startButton = document.getElementById("start-processing");
 const exportButton = document.getElementById("export-button");
+const removeButton = document.getElementById("remove-approved-button");
 let observedRun = startButton.dataset.runState === "running";
 let observedExport = exportButton.dataset.exportState === "running";
 function showRun(state) {{
@@ -852,11 +879,13 @@ function showExport(state) {{
     const progress = state.total ? ` ${{state.completed}}/${{state.total}}` : "";
     exportButton.textContent = `Exporting…${{progress}}`;
     exportButton.disabled = true;
+    removeButton.disabled = true;
     return;
   }}
   exportButton.textContent = status === "failed" ? "Retry export" :
     status === "finished" ? "Export again" : "Export approved";
   exportButton.disabled = false;
+  removeButton.disabled = false;
 }}
 async function refreshState() {{
   try {{

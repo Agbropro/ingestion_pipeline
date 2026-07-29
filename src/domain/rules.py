@@ -72,6 +72,7 @@ _REVIEW_TRANSITIONS = {
         ReviewStatus.REJECTED,
     },
     ReviewStatus.APPROVED: {
+        ReviewStatus.NEEDS_REVIEW,
         ReviewStatus.IN_ANNOTATION,
         ReviewStatus.REJECTED,
         ReviewStatus.EXPORTED,

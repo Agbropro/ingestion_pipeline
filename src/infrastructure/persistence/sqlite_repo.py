@@ -473,6 +473,63 @@ class SqliteRepo:
                 ],
             )
 
+    def remove_batch(self, after_id: int, limit: int) -> tuple[int, int]:
+        """Remove one bounded batch of active approvals."""
+
+        timestamp = datetime.now().astimezone().isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                """
+                SELECT id FROM items
+                WHERE id > ? AND review_status = ?
+                ORDER BY id LIMIT ?
+                """,
+                (after_id, ReviewStatus.APPROVED.value, limit),
+            ).fetchall()
+            identifiers = [int(row["id"]) for row in rows]
+            if not identifiers:
+                return after_id, 0
+            placeholders = ",".join("?" for _ in identifiers)
+            connection.execute(
+                f"""
+                UPDATE items SET review_status = ?, route = ?, route_reason = ?,
+                    destination_path = NULL, updated_at = ?
+                WHERE id IN ({placeholders}) AND review_status = ?
+                """,
+                (
+                    ReviewStatus.NEEDS_REVIEW.value,
+                    RouteKind.NEEDS_REVIEW.value,
+                    "bulk_approval_removed",
+                    timestamp,
+                    *identifiers,
+                    ReviewStatus.APPROVED.value,
+                ),
+            )
+            connection.execute(
+                f"DELETE FROM ground_truth WHERE item_id IN ({placeholders})",
+                identifiers,
+            )
+            connection.executemany(
+                """
+                INSERT INTO review_audit (
+                    item_id, action, old_status, new_status, detail, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        item_id,
+                        "remove_approval",
+                        ReviewStatus.APPROVED.value,
+                        ReviewStatus.NEEDS_REVIEW.value,
+                        "Removed approved ground truth; suggestions preserved",
+                        timestamp,
+                    )
+                    for item_id in identifiers
+                ],
+            )
+        return identifiers[-1], len(identifiers)
+
     def get_labels(self, item_id: int, field: str) -> tuple[Detection, ...]:
         """Return labels from a named logical field."""
 

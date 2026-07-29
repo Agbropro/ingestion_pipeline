@@ -468,6 +468,30 @@ class ReviewService:
         )
         return approved, skipped
 
+    def remove_approved(self) -> int:
+        """Return all active approvals to review in bounded batches."""
+
+        started = time.perf_counter()
+        removed = 0
+        after_id = 0
+        while True:
+            after_id, count = self._repo.remove_batch(after_id, self._batch_size)
+            if count == 0:
+                break
+            removed += count
+            elapsed = max(time.perf_counter() - started, 0.001)
+            LOGGER.info(
+                "Approval removal progress: removed=%d rate=%.1f items/s",
+                removed,
+                removed / elapsed,
+            )
+        LOGGER.info(
+            "Approval removal finished: removed=%d elapsed=%.1fs",
+            removed,
+            time.perf_counter() - started,
+        )
+        return removed
+
     def reject_item(self, item_id: int) -> None:
         """Reject an item with an audit record."""
 
