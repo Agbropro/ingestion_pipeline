@@ -81,16 +81,16 @@ split:
 
 export:
   root_path: "exports"
-  name_prefix: "nvr4"
+  name_prefix: "nvr7"
   format: "yolo"
   approved_only: true
   copy_media: true
   versioned: true
 
 storage:
-  database_path: "var/nvr4/pipeline.db"
-  cache_path: "var/nvr4/cache"
-  thumbnail_path: "var/nvr4/thumbnails"
+  database_path: "var/nvr7/pipeline.db"
+  cache_path: "var/nvr7/cache"
+  thumbnail_path: "var/nvr7/thumbnails"
 
 runtime:
   worker_count: 1

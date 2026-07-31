@@ -1,10 +1,10 @@
 project:
-  name: "hermina_nvr_4"
+  name: "hermina_nvr_8"
   task: "detection"
   class_names: {}
 
 source:
-  root_path: "/mnt/secondary/remote_downloader/data/192.168.2.10"
+  root_path: "/mnt/secondary/remote_downloader/data/192.168.2.4"
   child_paths:
     - "."
   exclude_paths: []
@@ -20,7 +20,7 @@ model:
   weights_path: "models/person_hermina_mix_final.pt"
   device: "cuda:0"
   image_size: 640
-  batch_size: 8
+  batch_size: 32
   half_precision: true
   cpu_fallback: false
 
@@ -81,7 +81,7 @@ split:
 
 export:
   root_path: "exports"
-  name_prefix: "nvr4"
+  name_prefix: "nvr8"
   format: "yolo"
   approved_only: true
   copy_media: true
@@ -90,9 +90,9 @@ export:
   progress_interval: 250
 
 storage:
-  database_path: "/mnt/secondary/ingestion_db/var/nvr4/pipeline.db"
-  cache_path: "/mnt/secondary/ingestion_db/var/nvr4/cache"
-  thumbnail_path: "/mnt/secondary/ingestion_db/var/nvr4/thumbnails"
+  database_path: "/mnt/secondary/ingestion_db/var/nvr8/pipeline.db"
+  cache_path: "/mnt/secondary/ingestion_db/var/nvr8/cache"
+  thumbnail_path: "/mnt/secondary/ingestion_db/var/nvr8/thumbnails"
 
 runtime:
   worker_count: 1
