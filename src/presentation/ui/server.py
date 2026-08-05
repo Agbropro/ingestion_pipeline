@@ -59,6 +59,21 @@ def export_button(state: dict[str, object]) -> tuple[str, str, str, str]:
     return "Export approved", "idle", "", ""
 
 
+def safe_return(return_to: str) -> str:
+    """Validate a local dashboard return URL."""
+
+    parsed = urlparse(return_to)
+    if parsed.scheme or parsed.netloc or parsed.path != "/":
+        return "/"
+    values = {
+        key: entries
+        for key, entries in parse_qs(parsed.query).items()
+        if key in {"page", "process", "review", "route", "scroll"}
+    }
+    query = urlencode(values, doseq=True)
+    return f"/?{query}" if query else "/"
+
+
 @dataclass(frozen=True, slots=True)
 class UiContext:
     """Provide UI-facing application dependencies."""
@@ -113,7 +128,7 @@ class UiServer:
                     self._send_json(context.pipeline.run_state())
                     return
                 if parsed.path.startswith("/edit/"):
-                    self._render_editor(parsed.path)
+                    self._render_editor(parsed.path, parsed.query)
                     return
                 if parsed.path.startswith("/media/"):
                     self._send_media(parsed.path)
@@ -146,7 +161,17 @@ class UiServer:
                         if item_id is None:
                             raise ValueError("Correction action requires an item")
                         context.review.send_annotation(item_id)
-                        self._redirect_path(f"/edit/{item_id}")
+                        parsed_return = urlparse(safe_return(return_to))
+                        values = parse_qs(parsed_return.query)
+                        if scroll_y is not None:
+                            try:
+                                position = max(int(float(scroll_y)), 0)
+                            except ValueError:
+                                position = 0
+                            values["scroll"] = [str(position)]
+                        return_to = f"/?{urlencode(values, doseq=True)}"
+                        query = urlencode({"return_to": return_to})
+                        self._redirect_path(f"/edit/{item_id}?{query}")
                         return
                     message = self._run_action(parsed.path, body)
                     self._redirect_result(message, return_to, item_id, scroll_y)
@@ -429,7 +454,7 @@ class UiServer:
                     f"<button{css}>{escaped_label}</button></form>"
                 )
 
-            def _render_editor(self, path: str) -> None:
+            def _render_editor(self, path: str, query: str) -> None:
                 """Render the correction editor for one item."""
 
                 item_id = self._path_id(path)
@@ -453,7 +478,9 @@ class UiServer:
                 class_names = dict(context.class_names)
                 for label in labels:
                     class_names.setdefault(label.class_id, label.class_name)
-                self._send_html(render_editor(item, labels, class_names))
+                return_to = parse_qs(query).get("return_to", ["/"])[0]
+                return_to = safe_return(return_to)
+                self._send_html(render_editor(item, labels, class_names, return_to))
 
             def _send_media(self, path: str) -> None:
                 """Stream one full-resolution source image."""
@@ -706,9 +733,7 @@ class UiServer:
             ) -> None:
                 """Redirect to a filtered page and optional card anchor."""
 
-                parsed = urlparse(return_to)
-                if parsed.scheme or parsed.netloc or parsed.path != "/":
-                    parsed = urlparse("/")
+                parsed = urlparse(safe_return(return_to))
                 values = {
                     key: entries
                     for key, entries in parse_qs(parsed.query).items()
@@ -841,6 +866,34 @@ label {{ color:var(--muted); }}
   </nav>
 </main>
 <script>
+const viewKey = "cv-pipeline-review-view";
+const currentParams = new URLSearchParams(window.location.search);
+const viewFields = ["page", "process", "review", "route", "scroll"];
+const hasViewState = viewFields.some(field => currentParams.has(field));
+let storedView = null;
+try {{
+  storedView = window.localStorage.getItem(viewKey);
+}} catch (error) {{
+  console.debug("Review view storage unavailable", error);
+}}
+const restoringView = !hasViewState && !currentParams.has("message") &&
+  storedView !== null && storedView !== "/";
+if (restoringView) window.location.replace(storedView);
+
+function rememberView() {{
+  if (restoringView) return;
+  const target = new URL(window.location.href);
+  target.searchParams.delete("message");
+  target.searchParams.set("scroll", String(Math.max(Math.round(window.scrollY), 0)));
+  target.hash = "";
+  try {{
+    window.localStorage.setItem(viewKey, `${{target.pathname}}${{target.search}}`);
+  }} catch (error) {{
+    console.debug("Review view storage unavailable", error);
+  }}
+}}
+window.addEventListener("pagehide", rememberView);
+
 document.querySelectorAll(".actions form").forEach(form => {{
   form.addEventListener("submit", () => {{
     const field = form.querySelector('input[name="scroll_y"]');

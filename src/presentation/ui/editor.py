@@ -12,6 +12,7 @@ def render_editor(
     item: DataItem,
     labels: tuple[Detection, ...],
     class_names: dict[int, str],
+    return_to: str = "/",
 ) -> str:
     """Render a self-contained correction editor."""
 
@@ -34,11 +35,13 @@ def render_editor(
             for label in labels
         ],
         "classNames": class_names,
+        "returnTo": return_to,
     }
     data = json.dumps(payload, separators=(",", ":")).replace("<", "\\u003c")
     return _EDITOR_PAGE.format(
         item_id=item.id,
         source=html.escape(item.relative_path.as_posix()),
+        return_to=html.escape(return_to, quote=True),
         data=data,
     )
 
@@ -98,7 +101,7 @@ align-items:center; width:100%; text-align:left; }}
 <header>
   <div><h1>Correct bounding boxes</h1>
   <div class="muted">Item {item_id} · {source}</div></div>
-  <a class="button" href="/">Cancel and return</a>
+  <a class="button" href="{return_to}">Cancel and return</a>
 </header>
 <main>
   <section class="stage"><canvas id="canvas"></canvas></section>
@@ -384,7 +387,10 @@ async function save(approve) {{
     status.textContent = result.error || "Unable to save corrections.";
     return;
   }}
-  window.location.href = `/?message=${{encodeURIComponent(result.message)}}#item-${{data.itemId}}`;
+  const target = new URL(data.returnTo, window.location.origin);
+  target.searchParams.set("message", result.message);
+  target.hash = `item-${{data.itemId}}`;
+  window.location.href = `${{target.pathname}}${{target.search}}${{target.hash}}`;
 }}
 
 document.getElementById("save-review").addEventListener("click", () => save(false));

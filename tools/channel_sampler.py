@@ -18,11 +18,11 @@ from pathlib import Path
 # ============================================================================
 
 SOURCE_ROOT = Path(
-    "/mnt/secondary/ingestion_pipeline/exports/nvr8_v001"
+    "/mnt/secondary/ingestion_pipeline/exports/nvr1_v001"
 )
 
 DEST_ROOT = Path(
-    "/mnt/secondary/ingestion_pipeline/exports/nvr8_v001_balanced"
+    "/mnt/secondary/ingestion_pipeline/exports/nvr1_v001_balanced"
 )
 
 # Expected source structure:

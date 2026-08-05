@@ -17,3 +17,5 @@ exports/
 *.db
 *.db-shm
 *.db-wal
+
+*.log

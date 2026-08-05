@@ -165,6 +165,21 @@ export CVAT_PASSWORD="your-password"
 
 ## Local execution
 
+### Moving directory contents
+
+`tools/move_contents.py` moves every direct entry in one directory, including hidden
+files and nested folders, into another directory. Edit `SOURCE_DIR`, `DEST_DIR`,
+`DRY_RUN`, and `OVERWRITE` in the configuration block, then run:
+
+```bash
+python tools/move_contents.py
+```
+
+Its default configuration changes `images/test/*` into `images/test/images/*` for
+the `nvr8_v001_balanced` export. Set `DRY_RUN = True` to preview the operation.
+Existing destination names are rejected unless `OVERWRITE = True`; enabling overwrite
+can permanently replace files or directories with matching names.
+
 Run from the repository root without flags:
 
 ```bash
@@ -367,6 +382,12 @@ Choose one save action:
   inspect its card and click **Approve**.
 - **Save & approve** stores the same corrected ground truth and immediately approves
   it for export.
+
+Card actions and the correction editor preserve the active filters, page, and scroll
+position. The browser also remembers the last dashboard view for the same UI address,
+so reopening the application resumes that view. Labels, review statuses, and approvals
+are stored independently in SQLite and remain saved even when the browser or server is
+closed.
 
 Deleting every box and choosing **Save & approve** asks for confirmation and records a
 human-confirmed negative. Original model predictions and suggested labels remain

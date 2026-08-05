@@ -1,6 +1,6 @@
 """Review dashboard state tests."""
 
-from src.presentation.ui.server import export_button, run_button
+from src.presentation.ui.server import export_button, run_button, safe_return
 
 
 def test_run_buttons() -> None:
@@ -47,3 +47,18 @@ def test_export_buttons() -> None:
         "",
         "Export failed: disk full",
     )
+
+
+def test_safe_return() -> None:
+    """Keep review state while rejecting unsafe return URLs."""
+
+    assert safe_return(
+        "/?page=4&review=needs_review&route=no_detection&scroll=920"
+    ) == (
+        "/?page=4&review=needs_review&route=no_detection&scroll=920"
+    )
+    assert safe_return(
+        "/?page=2&message=ignored&unexpected=value"
+    ) == "/?page=2"
+    assert safe_return("https://example.com/?page=9") == "/"
+    assert safe_return("/edit/7?page=3") == "/"
