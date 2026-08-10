@@ -83,8 +83,8 @@ def test_forwards_nms(tmp_path: Path) -> None:
         task=TaskType.DETECTION,
     )
     prediction = adapter.predict([item], "run-1")[0]
-    assert fake.calls[0]["conf"] == 0.4
-    assert fake.calls[0]["iou"] == 0.6
-    assert fake.calls[0]["agnostic_nms"] is False
+    assert fake.calls[0]["conf"] == config.prediction.confidence
+    assert fake.calls[0]["iou"] == config.prediction.nms_iou
+    assert fake.calls[0]["agnostic_nms"] is config.prediction.class_agnostic_nms
     assert prediction.detections[0].class_name == "widget"
     assert prediction.detections[0].confidence == 0.75

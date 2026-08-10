@@ -180,6 +180,74 @@ the `nvr8_v001_balanced` export. Set `DRY_RUN = True` to preview the operation.
 Existing destination names are rejected unless `OVERWRITE = True`; enabling overwrite
 can permanently replace files or directories with matching names.
 
+### Moving event images by date
+
+`tools/move_event_images.py` moves image files from date folders shaped like:
+
+```text
+SOURCE_ROOT/{usecase}/{ip}/YYYY-MM-DD/child-folder/image.jpg
+```
+
+into:
+
+```text
+DESTINATION_ROOT/{usecase}/{ip}/YYYY-MM-DD/child-folder/image.jpg
+```
+
+The start and end dates are inclusive. The tool has no command-line arguments; edit
+`tools/event_move.yaml` instead. One configuration can contain multiple use-case/IP
+jobs:
+
+```yaml
+source_root: "/path/to/events/images"
+destination_root: "/path/to/events_storage"
+
+jobs:
+  - usecase: "usecase_a"
+    ip: "192.0.2.10"
+    start_date: "2026-06-25"
+    end_date: "2026-07-26"
+  - usecase: "usecase_b"
+    ip: "192.0.2.11"
+    start_date: "2026-07-01"
+    end_date: "2026-07-10"
+
+extensions: [".jpg", ".jpeg", ".png"]
+preserve_structure: true
+worker_count: 1
+queue_size: 32
+progress_interval: 500
+overwrite: false
+dry_run: true
+cleanup_empty_dirs: true
+log_level: "INFO"
+```
+
+Use `preserve_structure: true` to keep child folders below each date. Set it to
+`false` to place every nested image directly in the destination date directory;
+duplicate filenames are skipped rather than silently overwritten. Unsupported files
+and symbolic links remain in the source.
+
+Run a preview first:
+
+```bash
+cd /opt/personal/ingestion_pipeline
+/opt/personal/.personal-venv/bin/python tools/move_event_images.py
+```
+
+After checking the selected date-directory count and planned-file progress, change
+`dry_run` to `false` and run the same command. When source and destination use the
+same filesystem, moves use fast atomic renames. Across filesystems, each image is
+copied to a temporary destination file, size-checked, atomically published, and only
+then removed from the source. Empty source child/date directories are removed when
+`cleanup_empty_dirs` is enabled.
+
+Keep `worker_count: 1` for a rotating destination HDD to avoid seek contention. Try
+`2` to `4` only when the destination is SSD/NVMe and compare the logged files/second
+and MiB/second. `queue_size` bounds memory and pending work; it should normally be a
+small multiple of `worker_count`. Existing destination images remain untouched unless
+`overwrite: true` is explicitly configured.
+
 Run from the repository root without flags:
 
 ```bash

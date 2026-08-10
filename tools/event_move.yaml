@@ -1,0 +1,30 @@
+source_root: "/home/nusapala/my-jangum-cctv-python/data/events/images"
+destination_root: "/mnt/hdd/events_storage"
+
+jobs:
+  - usecase: "people_dwell_time"
+    ip: "192.168.2.10"
+    start_date: "2026-06-26"
+    end_date: "2026-07-26"
+
+extensions:
+  - ".jpg"
+  - ".jpeg"
+  - ".png"
+
+# true:  date/child/image.jpg -> date/child/image.jpg
+# false: date/child/image.jpg -> date/image.jpg
+preserve_structure: true
+
+# Keep this at 1 when /mnt/hdd is a rotating hard disk. Try 2-4 for SSD/NVMe.
+worker_count: 1
+queue_size: 32
+progress_interval: 500
+
+# Existing destination images are kept by default.
+overwrite: false
+
+# Preview first. Change to false only after checking the logged selection.
+dry_run: true
+cleanup_empty_dirs: true
+log_level: "INFO"
