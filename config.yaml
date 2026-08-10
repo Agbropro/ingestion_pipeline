@@ -1,14 +1,14 @@
 project:
-  name: "hermina_nvr_8_correction"
+  name: "hermina_nvr_6_correction"
   task: "detection"
   class_names: {}
 
 source:
-  root_path: "/mnt/secondary/ingestion_pipeline/exports/nvr8_v001_balanced/images"
+  root_path: "/mnt/secondary/ingestion_pipeline/exports/nvr6_v001_balanced/images"
   child_paths:
-    - "test/images"
-    - "val/images"
-    - "train/images"
+    - "test"
+    - "val"
+    - "train"
   exclude_paths: []
   recursive: true
   extensions:
@@ -83,7 +83,7 @@ split:
 
 export:
   root_path: "exports"
-  name_prefix: "nvr8_correction"
+  name_prefix: "nvr6_correction"
   format: "yolo"
   approved_only: true
   copy_media: true
@@ -92,9 +92,9 @@ export:
   progress_interval: 250
 
 storage:
-  database_path: "/mnt/secondary/ingestion_db/var/nvr8_correction/pipeline.db"
-  cache_path: "/mnt/secondary/ingestion_db/var/nvr8_correction/cache"
-  thumbnail_path: "/mnt/secondary/ingestion_db/var/nvr8_correction/thumbnails"
+  database_path: "/mnt/secondary/ingestion_db/var/nvr6_correction/pipeline.db"
+  cache_path: "/mnt/secondary/ingestion_db/var/nvr6_correction/cache"
+  thumbnail_path: "/mnt/secondary/ingestion_db/var/nvr6_correction/thumbnails"
 
 runtime:
   worker_count: 1

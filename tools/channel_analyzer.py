@@ -14,7 +14,7 @@ from pathlib import Path
 # ============================================================================
 
 DATASET_ROOT = Path(
-    "/mnt/secondary/ingestion_pipeline/exports/nvr_v001/images"
+    "/mnt/secondary/ingestion_pipeline/exports/nvr8_correction_v001/images"
 )
 
 SPLITS = (

@@ -19,3 +19,5 @@ exports/
 *.db-wal
 
 *.log
+
+training_data
