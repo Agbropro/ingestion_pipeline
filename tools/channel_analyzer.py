@@ -14,7 +14,7 @@ from pathlib import Path
 # ============================================================================
 
 DATASET_ROOT = Path(
-    "/mnt/secondary/ingestion_pipeline/exports/nvr8_correction_v001/images"
+    "/mnt/secondary/ingestion_pipeline/exports/1_3_0_nvr4_v001/images"
 )
 
 SPLITS = (
@@ -34,7 +34,7 @@ IMAGE_EXTS = {
 }
 
 # Search images inside nested folders.
-RECURSIVE_SEARCH = False
+RECURSIVE_SEARCH = True
 
 # Save the distribution into a CSV file.
 SAVE_CSV = True
@@ -63,17 +63,17 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 # Expected filename:
-# YYYY-MM-DD_nvr{int}_ch{int}_HHMMSS.ext
+# nvr{int}_ch{int}_HHMMSS_{duplicate_index}.ext
 #
 # Example:
-# 2026-07-01_nvr6_ch1_045542.jpg
+# nvr6_ch10_023739_0.jpg
 
 FILE_PATTERN = re.compile(
     r"^"
-    r"(?P<date>\d{4}-\d{2}-\d{2})"
-    r"_nvr(?P<nvr>\d+)"
+    r"nvr(?P<nvr>\d+)"
     r"_ch(?P<channel>\d+)"
     r"_(?P<time>\d{6})"
+    r"_(?P<duplicate_index>\d+)"
     r"$",
     re.IGNORECASE,
 )

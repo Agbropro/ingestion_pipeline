@@ -1,14 +1,12 @@
 project:
-  name: "hermina_nvr_6_correction"
+  name: "person_hermina_mix"
   task: "detection"
   class_names: {}
 
 source:
-  root_path: "/mnt/secondary/ingestion_pipeline/exports/nvr6_v001_balanced/images"
+  root_path: "/mnt/secondary/dataset/person_cctv/GW/1_3_0_sampled/192.168.2.6"
   child_paths:
-    - "test"
-    - "val"
-    - "train"
+  - "."
   exclude_paths: []
   recursive: true
   extensions:
@@ -19,7 +17,7 @@ source:
 
 model:
   backend: "ultralytics"
-  weights_path: "models/person_hermina_mix_final.pt"
+  weights_path: "/mnt/secondary/models/person_detection/person_cctv_1_2_0.pt"
   device: "cuda:0"
   image_size: 640
   batch_size: 32
@@ -27,8 +25,8 @@ model:
   cpu_fallback: false
 
 prediction:
-  confidence: 0.60
-  nms_iou: 0.40
+  confidence: 0.50
+  nms_iou: 0.20
   class_agnostic_nms: false
   maximum_detections: 300
 
@@ -83,7 +81,7 @@ split:
 
 export:
   root_path: "exports"
-  name_prefix: "nvr6_correction"
+  name_prefix: "1_3_0_nvr6"
   format: "yolo"
   approved_only: true
   copy_media: true
@@ -92,9 +90,9 @@ export:
   progress_interval: 250
 
 storage:
-  database_path: "/mnt/secondary/ingestion_db/var/nvr6_correction/pipeline.db"
-  cache_path: "/mnt/secondary/ingestion_db/var/nvr6_correction/cache"
-  thumbnail_path: "/mnt/secondary/ingestion_db/var/nvr6_correction/thumbnails"
+  database_path: "/mnt/secondary/ingestion_db/var/person_detection_1_3_0_nvr6/pipeline.db"
+  cache_path: "/mnt/secondary/ingestion_db/var/person_detection_1_3_0_nvr6/cache"
+  thumbnail_path: "/mnt/secondary/ingestion_db/var/person_detection_1_3_0_nvr6/thumbnails"
 
 runtime:
   worker_count: 1
